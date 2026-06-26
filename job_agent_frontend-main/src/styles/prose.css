@@ -1,0 +1,46 @@
+/* Prose styling for resume and cover-letter rendering inside the drawer */
+
+.prose-doc {
+  font-family: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  color: hsl(var(--ink));
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.prose-doc h1,
+.prose-doc h2,
+.prose-doc h3 {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 1.25rem 0 0.5rem;
+}
+
+.prose-doc h1 { font-size: 1.25rem; }
+.prose-doc h2 { font-size: 1.0625rem; }
+.prose-doc h3 { font-size: 0.9375rem; }
+
+.prose-doc p {
+  margin: 0 0 0.875rem;
+}
+
+.prose-doc ul,
+.prose-doc ol {
+  margin: 0 0 0.875rem 1.25rem;
+  padding: 0;
+}
+
+.prose-doc li {
+  margin: 0 0 0.25rem;
+}
+
+.prose-doc strong {
+  font-weight: 600;
+}
+
+.prose-doc a {
+  color: hsl(var(--brand));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
