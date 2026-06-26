@@ -4,7 +4,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
-import { DashboardLayout } from "@/components/DashboardLayout";
+import { AppShell } from "@/components/chrome/AppShell";
 import Login from "./pages/Login";
 import Index from "./pages/Index";
 import Dashboard from "./pages/Dashboard";
@@ -24,10 +24,10 @@ const App = () => (
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<Login />} />
-            <Route path="/dashboard" element={<DashboardLayout><Dashboard /></DashboardLayout>} />
-            <Route path="/profile" element={<DashboardLayout><ProfileSetup /></DashboardLayout>} />
-            <Route path="/jobs" element={<DashboardLayout><Jobs /></DashboardLayout>} />
-            <Route path="/recommendations" element={<DashboardLayout><Recommendations /></DashboardLayout>} />
+            <Route path="/dashboard" element={<AppShell><Dashboard /></AppShell>} />
+            <Route path="/profile" element={<AppShell><ProfileSetup /></AppShell>} />
+            <Route path="/jobs" element={<AppShell><Jobs /></AppShell>} />
+            <Route path="/recommendations" element={<AppShell><Recommendations /></AppShell>} />
             <Route path="/" element={<Index />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
