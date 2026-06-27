@@ -1,8 +1,9 @@
 import os
 from io import BytesIO
 from typing import Optional
+from uuid import UUID
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict
@@ -11,6 +12,7 @@ from agents.cover_letter_agent import generate_cover_letter
 from agents.resume_agent import rewrite_resume
 from db.supabase_client import supabase
 from orchestrator import run_orchestrator
+from utils.auth import get_current_user
 from utils.resume_parser import parse_docx, parse_pdf, structure_resume
 from workers.application_worker import mark_applied
 from workers.cover_worker import run_cover_letters
@@ -63,26 +65,49 @@ def home() -> dict:
 
 
 @app.get("/profile")
-def get_profile() -> dict:
+def get_profile(user_id: UUID = Depends(get_current_user)) -> dict:
     try:
-        data = supabase.table("user_profile").select("*").limit(1).execute().data
+        data = (
+            supabase.table("user_profile")
+            .select("*")
+            .eq("user_id", str(user_id))
+            .limit(1)
+            .execute()
+            .data
+        )
         return data[0] if data else {}
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Profile fetch failed: {exc}") from exc
 
 
 @app.post("/profile")
-def update_profile(profile: ProfileUpdate) -> dict:
+def update_profile(
+    profile: ProfileUpdate,
+    user_id: UUID = Depends(get_current_user),
+) -> dict:
     payload = profile.model_dump(exclude_none=True)
 
     if not payload:
         raise HTTPException(status_code=400, detail="No valid profile fields provided")
 
+    user_id_str = str(user_id)
+    payload["user_id"] = user_id_str
+
     try:
-        existing = supabase.table("user_profile").select("id").limit(1).execute().data
+        existing = (
+            supabase.table("user_profile")
+            .select("id")
+            .eq("user_id", user_id_str)
+            .limit(1)
+            .execute()
+            .data
+        )
 
         if existing:
-            supabase.table("user_profile").update(payload).eq("id", existing[0]["id"]).execute()
+            update_payload = {k: v for k, v in payload.items() if k != "user_id"}
+            supabase.table("user_profile").update(update_payload).eq(
+                "user_id", user_id_str
+            ).execute()
         else:
             supabase.table("user_profile").insert(payload).execute()
 
@@ -92,51 +117,67 @@ def update_profile(profile: ProfileUpdate) -> dict:
 
 
 @app.post("/search")
-def search() -> dict:
+def search(user_id: UUID = Depends(get_current_user)) -> dict:
     try:
-        return run_orchestrator()
+        return run_orchestrator(user_id)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Search pipeline failed: {exc}") from exc
 
 
 @app.post("/scrape/{session_id}")
-def scrape(session_id: str) -> dict:
+def scrape(
+    session_id: str,
+    user_id: UUID = Depends(get_current_user),
+) -> dict:
     try:
-        return run_scraper(session_id)
+        return run_scraper(session_id, user_id)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Scrape failed: {exc}") from exc
 
 
 @app.post("/score/{session_id}")
-def score(session_id: str) -> dict:
+def score(
+    session_id: str,
+    user_id: UUID = Depends(get_current_user),
+) -> dict:
     try:
-        return run_scoring(session_id)
+        return run_scoring(session_id, user_id)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Scoring failed: {exc}") from exc
 
 
 @app.post("/cover-letters/{session_id}")
-def cover_letters(session_id: str) -> dict:
+def cover_letters(
+    session_id: str,
+    user_id: UUID = Depends(get_current_user),
+) -> dict:
     try:
-        return run_cover_letters(session_id)
+        return run_cover_letters(session_id, user_id)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Cover letter generation failed: {exc}") from exc
 
 
 @app.post("/resume/{session_id}")
-def resume(session_id: str) -> dict:
+def resume(
+    session_id: str,
+    user_id: UUID = Depends(get_current_user),
+) -> dict:
     try:
-        return run_resume_writer(session_id)
+        return run_resume_writer(session_id, user_id)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Resume generation failed: {exc}") from exc
 
 
 @app.get("/jobs/{session_id}")
-def get_jobs(session_id: str) -> list[dict]:
+def get_jobs(
+    session_id: str,
+    user_id: UUID = Depends(get_current_user),
+) -> list[dict]:
     try:
         return (
             supabase.table("jobs")
             .select("*")
+            .eq("user_id", str(user_id))
             .eq("session_id", session_id)
             .execute()
             .data
@@ -146,18 +187,41 @@ def get_jobs(session_id: str) -> list[dict]:
 
 
 @app.get("/job/{job_id}")
-def get_job(job_id: str) -> dict:
+def get_job(
+    job_id: str,
+    user_id: UUID = Depends(get_current_user),
+) -> dict:
     try:
-        data = supabase.table("jobs").select("*").eq("id", job_id).limit(1).execute().data
+        data = (
+            supabase.table("jobs")
+            .select("*")
+            .eq("id", job_id)
+            .eq("user_id", str(user_id))
+            .limit(1)
+            .execute()
+            .data
+        )
         return data[0] if data else {}
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Job fetch failed: {exc}") from exc
 
 
 @app.post("/job/{job_id}/generate")
-def generate_job_documents(job_id: str) -> dict:
+def generate_job_documents(
+    job_id: str,
+    user_id: UUID = Depends(get_current_user),
+) -> dict:
+    user_id_str = str(user_id)
     try:
-        data = supabase.table("jobs").select("*").eq("id", job_id).limit(1).execute().data
+        data = (
+            supabase.table("jobs")
+            .select("*")
+            .eq("id", job_id)
+            .eq("user_id", user_id_str)
+            .limit(1)
+            .execute()
+            .data
+        )
         if not data:
             raise HTTPException(status_code=404, detail="Job not found")
 
@@ -165,7 +229,14 @@ def generate_job_documents(job_id: str) -> dict:
         updates: dict[str, str] = {}
 
         if not job.get("tailored_resume"):
-            profile_data = supabase.table("user_profile").select("resume_text").limit(1).execute().data
+            profile_data = (
+                supabase.table("user_profile")
+                .select("resume_text")
+                .eq("user_id", user_id_str)
+                .limit(1)
+                .execute()
+                .data
+            )
             resume_text = (profile_data[0].get("resume_text") if profile_data else "") or ""
             structured_resume = structure_resume(resume_text) if resume_text else {"raw_text": ""}
             updates["tailored_resume"] = rewrite_resume(job, structured_resume)
@@ -174,9 +245,19 @@ def generate_job_documents(job_id: str) -> dict:
             updates["cover_letter"] = generate_cover_letter(job)
 
         if updates:
-            supabase.table("jobs").update(updates).eq("id", job_id).execute()
+            supabase.table("jobs").update(updates).eq(
+                "id", job_id
+            ).eq("user_id", user_id_str).execute()
 
-        refreshed = supabase.table("jobs").select("*").eq("id", job_id).limit(1).execute().data
+        refreshed = (
+            supabase.table("jobs")
+            .select("*")
+            .eq("id", job_id)
+            .eq("user_id", user_id_str)
+            .limit(1)
+            .execute()
+            .data
+        )
         return refreshed[0] if refreshed else {}
     except HTTPException:
         raise
@@ -185,21 +266,38 @@ def generate_job_documents(job_id: str) -> dict:
 
 
 @app.post("/apply/{job_id}")
-def apply(job_id: str) -> dict:
+def apply(
+    job_id: str,
+    user_id: UUID = Depends(get_current_user),
+) -> dict:
     try:
-        return mark_applied(job_id)
+        return mark_applied(job_id, user_id)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Apply update failed: {exc}") from exc
 
 
 @app.get("/redirect/{job_id}")
-def redirect(job_id: str):
+def redirect(
+    job_id: str,
+    user_id: UUID = Depends(get_current_user),
+):
+    user_id_str = str(user_id)
     try:
-        data = supabase.table("jobs").select("link").eq("id", job_id).limit(1).execute().data
+        data = (
+            supabase.table("jobs")
+            .select("link")
+            .eq("id", job_id)
+            .eq("user_id", user_id_str)
+            .limit(1)
+            .execute()
+            .data
+        )
         if not data or not data[0].get("link"):
             raise HTTPException(status_code=404, detail="Job not found")
 
-        supabase.table("jobs").update({"applied": True}).eq("id", job_id).execute()
+        supabase.table("jobs").update(
+            {"applied": True}
+        ).eq("id", job_id).eq("user_id", user_id_str).execute()
         return RedirectResponse(url=data[0]["link"])
     except HTTPException:
         raise
@@ -208,17 +306,23 @@ def redirect(job_id: str):
 
 
 @app.get("/recommendations")
-def recommendations() -> list[dict]:
+def recommendations(user_id: UUID = Depends(get_current_user)) -> list[dict]:
     try:
-        return get_recommendations()
+        return get_recommendations(user_id)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Recommendation fetch failed: {exc}") from exc
 
 
 @app.get("/dashboard-stats")
-def dashboard_stats() -> dict:
+def dashboard_stats(user_id: UUID = Depends(get_current_user)) -> dict:
     try:
-        jobs = supabase.table("jobs").select("score, applied").execute().data
+        jobs = (
+            supabase.table("jobs")
+            .select("score, applied")
+            .eq("user_id", str(user_id))
+            .execute()
+            .data
+        )
         scores = [
             float(row["score"])
             for row in jobs
@@ -238,11 +342,12 @@ def dashboard_stats() -> dict:
 
 
 @app.get("/logs")
-def logs() -> list[dict]:
+def logs(user_id: UUID = Depends(get_current_user)) -> list[dict]:
     try:
         return (
             supabase.table("agent_logs")
             .select("*")
+            .eq("user_id", str(user_id))
             .order("created_at", desc=True)
             .execute()
             .data
@@ -252,10 +357,15 @@ def logs() -> list[dict]:
 
 
 @app.post("/upload-resume")
-async def upload_resume(file: UploadFile = File(...)) -> dict:
+async def upload_resume(
+    file: UploadFile = File(...),
+    user_id: UUID = Depends(get_current_user),
+) -> dict:
     filename = file.filename or ""
     if not filename:
         raise HTTPException(status_code=400, detail="Missing filename")
+
+    user_id_str = str(user_id)
 
     try:
         content = await file.read()
@@ -269,11 +379,22 @@ async def upload_resume(file: UploadFile = File(...)) -> dict:
         else:
             raise HTTPException(status_code=400, detail="Unsupported file format")
 
-        existing = supabase.table("user_profile").select("id").limit(1).execute().data
+        existing = (
+            supabase.table("user_profile")
+            .select("id")
+            .eq("user_id", user_id_str)
+            .limit(1)
+            .execute()
+            .data
+        )
         if existing:
-            supabase.table("user_profile").update({"resume_text": text}).eq("id", existing[0]["id"]).execute()
+            supabase.table("user_profile").update(
+                {"resume_text": text}
+            ).eq("user_id", user_id_str).execute()
         else:
-            supabase.table("user_profile").insert({"resume_text": text}).execute()
+            supabase.table("user_profile").insert(
+                {"resume_text": text, "user_id": user_id_str}
+            ).execute()
 
         return {"status": "resume uploaded"}
     except HTTPException:

@@ -1,7 +1,13 @@
 /**
  * Typed fetch wrapper. Replaces ad-hoc `fetch(...)` calls in the old api.ts.
  * Reads the API base from VITE_API_URL (already configured in .env).
+ *
+ * Every request automatically attaches the current Supabase access token as
+ * `Authorization: Bearer <jwt>` so the backend can identify the caller and
+ * scope every query to that user's rows.
  */
+
+import { supabase } from "@/lib/supabase";
 
 export const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(
   /\/+$/,
@@ -35,13 +41,33 @@ function extractMessage(payload: unknown, fallback: string): string {
   return fallback;
 }
 
+/**
+ * Resolve the current Supabase access token (if any). If the user isn't
+ * signed in we return an empty object so the backend 401s — that's better
+ * than throwing on the client.
+ */
+async function authHeaders(): Promise<Record<string, string>> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (data.session?.access_token) {
+      return { Authorization: `Bearer ${data.session.access_token}` };
+    }
+  } catch {
+    /* ignore — return empty headers below */
+  }
+  return {};
+}
+
 export type RequestInitJson = Omit<RequestInit, "body"> & { body?: unknown };
 
 export async function request<T>(path: string, init: RequestInitJson = {}): Promise<T> {
   const { body, headers, ...rest } = init;
+  const auth = await authHeaders();
+
   const res = await fetch(`${API_BASE}${path}`, {
     ...rest,
     headers: {
+      ...auth,
       ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       ...(headers ?? {}),
     },
@@ -58,8 +84,10 @@ export async function request<T>(path: string, init: RequestInitJson = {}): Prom
 }
 
 export async function upload<T>(path: string, formData: FormData): Promise<T> {
+  const auth = await authHeaders();
   const res = await fetch(`${API_BASE}${path}`, {
     method: "POST",
+    headers: auth,
     body: formData,
   });
   const payload = await parse(res);
