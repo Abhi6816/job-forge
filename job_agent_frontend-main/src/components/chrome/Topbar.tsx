@@ -1,8 +1,10 @@
 import { useLocation } from "react-router-dom";
-import { Bell, Search } from "lucide-react";
+import { Moon, Search, Sun } from "lucide-react";
 import { useSession } from "@/features/auth/useSession";
-import { useMemo } from "react";
+import { useMemo, type MouseEvent } from "react";
 import { greetingFor, localDate } from "@/lib/format";
+import { useTheme } from "@/app/useTheme";
+import { cn } from "@/lib/utils";
 
 const ROUTE_TITLE: Record<string, { title: string; eyebrow: string }> = {
   "/dashboard": { title: "Overview", eyebrow: "Workspace" },
@@ -14,10 +16,21 @@ const ROUTE_TITLE: Record<string, { title: string; eyebrow: string }> = {
 export function Topbar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const { displayName } = useSession();
   const { pathname } = useLocation();
+  const { theme, toggleTheme } = useTheme();
   const info = ROUTE_TITLE[pathname] ?? { title: "Forge", eyebrow: "Workspace" };
 
   const greeting = useMemo(() => greetingFor(), []);
   const today = useMemo(() => localDate(), []);
+
+  const onToggleTheme = (event: MouseEvent<HTMLButtonElement>) => {
+    // Anchor the reveal at the toggle button so the wipe visibly originates
+    // from where the user clicked.
+    const rect = event.currentTarget.getBoundingClientRect();
+    toggleTheme({
+      x: rect.left + rect.width / 2,
+      y: rect.top + rect.height / 2,
+    });
+  };
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-bg/85 backdrop-blur supports-[backdrop-filter]:bg-bg/70">
@@ -45,11 +58,32 @@ export function Topbar({ onOpenPalette }: { onOpenPalette: () => void }) {
         </button>
 
         <button
-          aria-label="Notifications"
-          className="relative grid h-9 w-9 place-items-center rounded-md border border-line bg-surface text-ink-muted hover:text-ink"
+          type="button"
+          onClick={onToggleTheme}
+          aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+          title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+          className={cn(
+            "relative grid h-9 w-9 place-items-center overflow-hidden rounded-md border border-line bg-surface text-ink-muted transition-colors",
+            "hover:text-ink hover:border-line-strong",
+          )}
         >
-          <Bell className="h-4 w-4" />
-          <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-brand" />
+          {/* Crossfade between sun and moon so the icon itself feels alive */}
+          <Sun
+            className={cn(
+              "absolute h-4 w-4 transition-all duration-300",
+              theme === "dark"
+                ? "rotate-0 scale-100 opacity-100"
+                : "-rotate-90 scale-50 opacity-0",
+            )}
+          />
+          <Moon
+            className={cn(
+              "absolute h-4 w-4 transition-all duration-300",
+              theme === "dark"
+                ? "rotate-90 scale-50 opacity-0"
+                : "rotate-0 scale-100 opacity-100",
+            )}
+          />
         </button>
       </div>
     </header>

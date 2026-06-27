@@ -5,14 +5,12 @@ import {
   ChevronsRight,
   LayoutDashboard,
   LogOut,
-  Moon,
   Search,
   Sparkles,
   Star,
-  Sun,
   User,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/features/auth/useSession";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -40,19 +38,6 @@ export function Sidebar({
 }) {
   const location = useLocation();
   const { user, signOut } = useSession();
-  const [dark, setDark] = useState<boolean>(() => {
-    if (typeof document === "undefined") return false;
-    return document.documentElement.classList.contains("dark");
-  });
-
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-    try {
-      window.localStorage.setItem("forge.theme", dark ? "dark" : "light");
-    } catch {
-      /* ignore */
-    }
-  }, [dark]);
 
   const name =
     (user?.user_metadata?.full_name as string | undefined) ||
@@ -184,19 +169,6 @@ export function Sidebar({
           )}
 
           <div className={cn("flex items-center gap-1", collapsed ? "flex-col" : "")}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  onClick={() => setDark((d) => !d)}
-                  aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
-                  className="grid h-8 w-8 place-items-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink"
-                >
-                  {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="right">{dark ? "Light" : "Dark"}</TooltipContent>
-            </Tooltip>
-
             <Tooltip>
               <TooltipTrigger asChild>
                 <button

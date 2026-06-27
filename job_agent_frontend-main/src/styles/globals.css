@@ -287,3 +287,65 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* ============================================================
+   Theme reveal — circular wipe from the toggle button.
+   Two implementations:
+     1) View Transitions API (modern Chromium/Edge/Safari TP).
+        The browser cross-fades old vs new snapshot with a
+        clip-path animation keyed off --reveal-x/y/r.
+     2) CSS overlay fallback for browsers without #1.
+   ============================================================ */
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  /* The old snapshot stays put; we let the new snapshot reveal it. */
+  z-index: 0;
+}
+
+::view-transition-new(root) {
+  z-index: 1;
+  clip-path: circle(0px at var(--reveal-x, 50%) var(--reveal-y, 50%));
+  animation: theme-reveal-grow 620ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes theme-reveal-grow {
+  from {
+    clip-path: circle(0px at var(--reveal-x, 50%) var(--reveal-y, 50%));
+  }
+  to {
+    clip-path: circle(var(--reveal-r, 1500px) at var(--reveal-x, 50%) var(--reveal-y, 50%));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
+
+/* CSS-overlay fallback (no View Transitions API). */
+.theme-reveal-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  background: var(--reveal-color, #0b0d10);
+  clip-path: circle(0px at var(--reveal-x, 50%) var(--reveal-y, 50%));
+  transition: clip-path 600ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.theme-reveal-overlay--expand {
+  clip-path: circle(var(--reveal-r, 1500px) at var(--reveal-x, 50%) var(--reveal-y, 50%));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-reveal-overlay {
+    transition: none;
+  }
+}
